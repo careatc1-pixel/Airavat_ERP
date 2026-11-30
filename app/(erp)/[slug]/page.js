@@ -1,0 +1,3 @@
+import ModuleView from "@/components/ModuleView";
+// Handles every module (built-in or added in Admin Panel): /master-stock, /tasks, /my-new-module …
+export default function Page({ params }) { return <ModuleView slug={params.slug} />; }
