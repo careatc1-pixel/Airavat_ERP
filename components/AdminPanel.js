@@ -24,9 +24,14 @@ export default function AdminPanel() {
   const [showAdv, setShowAdv] = useState(false);
 
   const load = useCallback(async () => {
-    const r = await fetch("/api/admin/modules");
-    const j = await r.json();
-    if (r.ok) setList(j.modules); else setErr(j.error);
+    try {
+      const r = await fetch("/api/admin/modules");
+      const j = await r.json();
+      if (r.ok) setList(j.modules);
+      else setErr(j.error || "Failed to load modules");
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : "Failed to load modules");
+    }
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -35,16 +40,28 @@ export default function AdminPanel() {
 
   async function save() {
     setBusy(true); setErr("");
-    const r = await fetch("/api/admin/modules", { method: form.slug ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) });
-    const j = await r.json();
-    setBusy(false);
-    if (!r.ok) return setErr(j.error || "Failed to save");
-    setForm(null); await load(); reload();
+    try {
+      const r = await fetch("/api/admin/modules", { method: form.slug ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) });
+      const j = await r.json();
+      if (!r.ok) return setErr(j.error || "Failed to save");
+      setForm(null); await load(); reload();
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : "Failed to save module");
+    } finally {
+      setBusy(false);
+    }
   }
   async function remove(m) {
     if (!window.confirm(`Delete module "${m.name}"? (The Google Sheet itself is NOT deleted)`)) return;
-    await fetch(`/api/admin/modules?slug=${encodeURIComponent(m.slug)}`, { method: "DELETE" });
-    await load(); reload();
+    setErr("");
+    try {
+      const r = await fetch(`/api/admin/modules?slug=${encodeURIComponent(m.slug)}`, { method: "DELETE" });
+      const j = await r.json();
+      if (!r.ok) return setErr(j.error || "Failed to delete module");
+      await load(); reload();
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : "Failed to delete module");
+    }
   }
   async function testConn() {
     setTest({ loading: true });

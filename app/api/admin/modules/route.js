@@ -6,6 +6,10 @@ import { parseSheetLink, slugify, isHttp } from "@/lib/sheetlink";
 export const dynamic = "force-dynamic";
 const RESERVED = ["dashboard", "sheets", "admin", "api", "login", "m"];
 const bad = (error, status = 400) => NextResponse.json({ error }, { status });
+const failed = (action, error) => {
+  console.error(`Admin module ${action} failed`, error);
+  return bad(`Unable to ${action} module configuration. Please try again.`, 500);
+};
 
 async function guard() { return (await currentRole()) === "admin"; }
 
@@ -40,40 +44,66 @@ function build(body, existing) {
 
 export async function GET() {
   if (!(await guard())) return bad("Admin only", 403);
-  return NextResponse.json({ modules: await getModules() });
+  try {
+    return NextResponse.json({ modules: await getModules() });
+  } catch (error) {
+    return failed("load", error);
+  }
 }
 
 export async function POST(req) {
   if (!(await guard())) return bad("Admin only", 403);
-  const body = await req.json();
+  let body;
+  try {
+    body = await req.json();
+  } catch {
+    return bad("Invalid request body");
+  }
   const { mod, error } = build(body);
   if (error) return bad(error);
-  const list = await getModules();
-  let base = slugify(mod.name) || "module", slug = base, i = 2;
-  while (RESERVED.includes(slug) || list.some((m) => m.slug === slug)) slug = `${base}-${i++}`;
-  list.push({ ...mod, slug });
-  await saveModules(list);
-  return NextResponse.json({ ok: true, slug });
+  try {
+    const list = await getModules();
+    let base = slugify(mod.name) || "module", slug = base, i = 2;
+    while (RESERVED.includes(slug) || list.some((m) => m.slug === slug)) slug = `${base}-${i++}`;
+    list.push({ ...mod, slug });
+    await saveModules(list);
+    return NextResponse.json({ ok: true, slug });
+  } catch (error) {
+    return failed("save", error);
+  }
 }
 
 export async function PUT(req) {
   if (!(await guard())) return bad("Admin only", 403);
-  const body = await req.json();
-  const list = await getModules();
-  const idx = list.findIndex((m) => m.slug === body.slug);
-  if (idx < 0) return bad("Module not found", 404);
-  const { mod, error } = build(body, list[idx]);
-  if (error) return bad(error);
-  list[idx] = { ...mod, slug: list[idx].slug };
-  await saveModules(list);
-  return NextResponse.json({ ok: true });
+  let body;
+  try {
+    body = await req.json();
+  } catch {
+    return bad("Invalid request body");
+  }
+  try {
+    const list = await getModules();
+    const idx = list.findIndex((m) => m.slug === body.slug);
+    if (idx < 0) return bad("Module not found", 404);
+    const { mod, error } = build(body, list[idx]);
+    if (error) return bad(error);
+    list[idx] = { ...mod, slug: list[idx].slug };
+    await saveModules(list);
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    return failed("save", error);
+  }
 }
 
 export async function DELETE(req) {
   if (!(await guard())) return bad("Admin only", 403);
   const slug = new URL(req.url).searchParams.get("slug");
-  const list = await getModules();
-  if (!list.some((m) => m.slug === slug)) return bad("Module not found", 404);
-  await saveModules(list.filter((m) => m.slug !== slug));
-  return NextResponse.json({ ok: true });
+  try {
+    const list = await getModules();
+    if (!list.some((m) => m.slug === slug)) return bad("Module not found", 404);
+    await saveModules(list.filter((m) => m.slug !== slug));
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    return failed("save", error);
+  }
 }
